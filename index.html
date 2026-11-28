@@ -149,7 +149,7 @@ function isSolved(){
 function startNext(){
   if(anim||!queue.length)return;
   const m=queue.shift();
-  anim={a:m.a,v:m.v,s:m.s,dur:m.dur,scr:!!m.scr,user:!!m.user,t:0,list:cubies.filter(c=>c.p[m.a]===m.v)};
+  anim={a:m.a,v:m.v,s:m.s,dur:m.dur,scr:!!m.scr,user:!!m.user,demo:!!m.demo,ph:m.ph,t:0,list:cubies.filter(c=>c.p[m.a]===m.v)};
   anim.list.forEach(c=>c.mv=true);
 }
 function finishAnim(){
@@ -157,10 +157,19 @@ function finishAnim(){
   A.list.forEach(c=>{c.p=rotI(c.p,A.a,A.s);c.s.forEach(st=>st.n=rotI(st.n,A.a,A.s));c.mv=false;});
   anim=null;onTurnDone(A);startNext();
 }
+// ชื่อท่าตามสัญลักษณ์สูตร
+function moveName(mv){
+  const m=N-1,a=mv.a,v=mv.v,s=mv.s;
+  if(v>=0){const d=(m-v)/2+1;return (d>1?d:'')+['R','U','F'][a]+(s===1?'\'':'');}
+  const d=(m+v)/2+1;return (d>1?d:'')+['L','D','B'][a]+(s===-1?'\'':'');
+}
 
 // ---------- สถานะเกม ----------
 let state='menu',selSize=3,scrambling=false,scrambled=false,running=false,startT=0,elapsed=0,moves=0,lastRes=null;
 let yaw=-0.6,pitch=0.5;
+
+// ---------- โหมดเล่นให้ดู ----------
+let demoPhase='scr',demoT=0,demoHist=[],demoSol=[],demoStep=0,demoRound=0;
 
 // ---------- คู่มือ / สูตร / ทริก ----------
 let helpOpen=false,helpPage=0,helpPauseAt=0;
@@ -174,6 +183,7 @@ const HELP=[
     ['t','คีย์ U J R L F B = หมุนหน้า บน ล่าง ขวา ซ้าย หน้า หลัง'],
     ['t','กด Shift ค้างไว้ร่วมกับคีย์ = หมุนทวนเข็ม (หมุนกลับ)'],
     ['t','Space = สลับใหม่ · Esc = กลับเมนู · H = เปิด/ปิดคู่มือ'],
+    ['t','P ที่เมนู = โหมดเล่นให้ดู (เครื่องสลับและแก้ให้ดูเอง)'],
     ['h','การจับเวลาและคะแนน'],
     ['t','เวลาเริ่มนับเมื่อคุณหมุนครั้งแรกหลังสลับเสร็จ'],
     ['t','ยิ่งขนาดใหญ่และยิ่งแก้เร็ว ยิ่งได้คะแนนมาก']
@@ -239,7 +249,7 @@ const HELP=[
     ['t','• ฝึก 2×2 ให้คล่องก่อน แล้วค่อยขยับขนาดขึ้น']
   ]}
 ];
-const TIPS=['เวลาเริ่มเดินเมื่อหมุนครั้งแรก ดูลูกให้ทั่วก่อนได้','สูตรพื้นฐาน R U R\' U\' ใช้ได้แทบทุกขั้น','Shift + คีย์ = หมุนกลับ ประหยัดจำนวนครั้ง','สีตรงข้าม: ขาว↔เหลือง แดง↔ส้ม เขียว↔น้ำเงิน','ลูก 4×4 ขึ้นไป: ทำศูนย์กลาง → จับคู่ขอบ → แก้แบบ 3×3','กด H เพื่อเปิดสูตรได้ทุกเมื่อ (เวลาหยุดชั่วคราว)'];
+const TIPS=['เวลาเริ่มเดินเมื่อหมุนครั้งแรก ดูลูกให้ทั่วก่อนได้','สูตรพื้นฐาน R U R\' U\' ใช้ได้แทบทุกขั้น','Shift + คีย์ = หมุนกลับ ประหยัดจำนวนครั้ง','สีตรงข้าม: ขาว↔เหลือง แดง↔ส้ม เขียว↔น้ำเงิน','ลูก 4×4 ขึ้นไป: ทำศูนย์กลาง → จับคู่ขอบ → แก้แบบ 3×3','กด H เพื่อเปิดสูตรได้ทุกเมื่อ (เวลาหยุดชั่วคราว)','กด P เพื่อดูเครื่องเล่นให้ดู แล้วสังเกตชื่อท่าแต่ละท่า'];
 function openHelp(){
   if(helpOpen)return;
   helpOpen=true;ptr=null;
@@ -268,12 +278,47 @@ function scramble(){
     la=a;lv=v;queue.push({a:a,v:v,s:Math.random()<0.5?1:-1,dur:Math.max(0.035,0.09-N*0.007),scr:true});
   }
 }
+
+// ---------- โหมดเล่นให้ดู: ฟังก์ชัน ----------
+function startDemo(n){
+  helpOpen=false;helpPauseAt=0;installOpen=false;ptr=null;
+  build(n);selSize=n;state='demo';yaw=-0.6;pitch=0.5;confetti=[];lastRes=null;
+  running=false;scrambling=false;scrambled=false;elapsed=0;moves=0;demoRound=0;
+  demoScramble();
+}
+function demoScramble(){
+  if(state!=='demo')return;
+  build(N);demoRound++;
+  demoHist=[];demoSol=[];demoStep=0;demoPhase='scr';demoT=0;
+  const m=N-1,cnt=8+N*4;let la=-1,lv=null;
+  for(let i=0;i<cnt;i++){
+    let a,v;do{a=(Math.random()*3)|0;v=-m+2*((Math.random()*N)|0);}while(a===la&&v===lv);
+    la=a;lv=v;const mv={a:a,v:v,s:Math.random()<0.5?1:-1};
+    demoHist.push(mv);
+    queue.push({a:mv.a,v:mv.v,s:mv.s,dur:Math.max(0.05,0.11-N*0.008),demo:true,ph:'scr'});
+  }
+}
+function demoSolve(){
+  demoSol=[];
+  for(let i=demoHist.length-1;i>=0;i--){const h=demoHist[i];demoSol.push({a:h.a,v:h.v,s:-h.s});}
+  const d=Math.max(0.13,0.32-N*0.025);
+  for(const mv of demoSol)queue.push({a:mv.a,v:mv.v,s:mv.s,dur:d,demo:true,ph:'sol'});
+  demoStep=0;demoPhase='sol';
+}
+function demoTurnDone(A){
+  if(A.ph==='sol')demoStep++;
+  if(queue.length)return;
+  if(A.ph==='scr'&&demoPhase==='scr'){demoPhase='ready';demoT=1.4;}
+  else if(A.ph==='sol'&&demoPhase==='sol'){demoPhase='done';demoT=3.2;spawnConfetti();}
+}
+
 function userTurn(a,v,s){
   if(state!=='play'||scrambling)return;
   queue.push({a:a,v:v,s:s,dur:0.19,user:true});
   if(scrambled){if(!running){running=true;startT=performance.now();}moves++;}
 }
 function onTurnDone(A){
+  if(state==='demo'){if(A.demo)demoTurnDone(A);return;}
   if(A.scr&&!queue.some(q=>q.scr)&&!anim){
     scrambling=false;scrambled=true;
     if(isSolved())scramble();
@@ -455,10 +500,11 @@ function drawMenu(t){
   }
   y+=Math.ceil(6/cols)*(bh+gap)+6*s;
   fitText('ระดับ: '+LEVEL[selSize]+'  ·  สถิติดีที่สุด '+(bests[selSize]?fmt(bests[selSize]):'ยังไม่มี'),W/2,y+8*s,W-24,15*s,false,'#ffd35a');y+=26*s;
-  const rowW=Math.min(430,W-30),sh=Math.max(36,52*s),g2=10;
-  const sw=rowW*0.58,hw=rowW-sw-g2,sx=(W-rowW)/2;
-  btn(sx,y,sw,sh,'เริ่มเล่น (Space)',()=>startGame(selSize),{bg:'#2fa866',border:'#7dffb5',fs:Math.max(14,22*s)});
-  btn(sx+sw+g2,y,hw,sh,'วิธีเล่น/สูตร (H)',openHelp,{icon:'trophy',bg:'#4a5bd8',border:'#9fb3ff',fs:Math.max(12,17*s)});
+  const rowW=Math.min(470,W-30),sh=Math.max(36,52*s),g2=8;
+  const sw=rowW*0.38,dw=rowW*0.29,hw=rowW-sw-dw-g2*2,sx=(W-rowW)/2;
+  btn(sx,y,sw,sh,'เริ่มเล่น (Space)',()=>startGame(selSize),{bg:'#2fa866',border:'#7dffb5',fs:Math.max(14,21*s)});
+  btn(sx+sw+g2,y,dw,sh,'เล่นให้ดู (P)',()=>startDemo(selSize),{icon:'mascot',bg:'#a05a1e',border:'#ffc27a',fs:Math.max(12,17*s)});
+  btn(sx+sw+dw+g2*2,y,hw,sh,'วิธีเล่น/สูตร (H)',openHelp,{icon:'trophy',bg:'#4a5bd8',border:'#9fb3ff',fs:Math.max(12,17*s)});
   y+=sh+22*s;
   if(showLines){
     const lines=['ลากบนลูกบาศก์เพื่อหมุนชั้น · ลากพื้นที่ว่างเพื่อหมุนมุมกล้อง','ลูกศร / WASD หมุนกล้อง · Space สลับลูกบาศก์','คีย์ U J L R F B หมุนแต่ละหน้า (กด Shift เพื่อหมุนกลับ)','ทำทุกหน้าให้เป็นสีเดียวกันให้เร็วที่สุด ยิ่งใหญ่ยิ่งได้คะแนนมาก!'];
@@ -510,6 +556,53 @@ function drawPlay(t){
     if(land)fitText(msg,areaW/2,H-14,areaW-20,14,false,mc);
     else fitText(msg,W/2,narrow?H-botH-12:H-20,W-20,15,false,mc);
   }
+}
+
+function drawDemo(t){
+  const hudH=Math.round(Math.max(52,Math.min(80,H*0.1)));
+  const bh=Math.max(36,Math.min(48,H*0.07));
+  const chipH=Math.max(26,Math.min(36,H*0.05));
+  const botH=bh+chipH+46;
+  const top=hudH+8,bottom=H-botH;
+  const area=Math.max(80,Math.min(W*0.96,bottom-top));
+  renderCube(area,W/2,(top+bottom)/2);
+  // แถบบน
+  ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(0,0,W,hudH);
+  const ic=hudH*0.72;drawImg('mascot',10,(hudH-ic)/2+Math.sin(t*3)*2,ic,ic);
+  const tx=10+ic+10;
+  fitText('โหมดเล่นให้ดู · '+N+'×'+N+' ('+LEVEL[N]+') · รอบที่ '+demoRound,tx,hudH*0.36,W-tx-12,hudH*0.3,true,'#ffc27a','left');
+  let sub,prog=0;
+  if(demoPhase==='scr'){sub='กำลังสลับลูกบาศก์... ('+demoHist.length+' ท่า)';prog=0;}
+  else if(demoPhase==='ready'){sub='สลับเสร็จแล้ว! เตรียมแก้ให้ดู...';prog=0;}
+  else if(demoPhase==='sol'){sub='กำลังแก้ ท่าที่ '+Math.min(demoSol.length,demoStep+1)+' / '+demoSol.length;prog=demoSol.length?demoStep/demoSol.length:0;}
+  else{sub='แก้สำเร็จ! ใช้ทั้งหมด '+demoSol.length+' ท่า · รอบใหม่กำลังจะเริ่ม';prog=1;}
+  fitText(sub,tx,hudH*0.74,W-tx-12,hudH*0.22,false,'#c8d0ee','left');
+  ctx.fillStyle='rgba(255,255,255,0.08)';ctx.fillRect(0,hudH-4,W,4);
+  ctx.fillStyle='#ffc27a';ctx.fillRect(0,hudH-4,W*prog,4);
+  // แถบท่า
+  const cy=H-bh-14-chipH-12;
+  if(demoPhase==='sol'&&demoSol.length){
+    const cw=Math.max(40,Math.min(64,(W-30)/8)),g=6;
+    const cnt=Math.min(Math.floor((W-20+g)/(cw+g)),8);
+    const sx=(W-(cnt*cw+(cnt-1)*g))/2;
+    for(let i=0;i<cnt;i++){
+      const idx=demoStep+i;if(idx>=demoSol.length)break;
+      const x=sx+i*(cw+g),cur=i===0;
+      rr(x,cy,cw,chipH,8);
+      ctx.fillStyle=cur?'#ffc27a':'#141a2e';ctx.fill();
+      ctx.lineWidth=1.5;ctx.strokeStyle=cur?'#fff':'#4a5bd8';ctx.stroke();
+      fitText(moveName(demoSol[idx]),x+cw/2,cy+chipH/2+1,cw-6,chipH*0.55,true,cur?'#1b1f2e':'#7dffb5');
+    }
+  }else{
+    const msg=demoPhase==='done'?'เห็นไหม? ลองแก้เองบ้าง กด "ลองเล่นเอง"':(demoPhase==='ready'?'สังเกตชื่อท่าด้านล่างระหว่างแก้ แล้วลองกดตามด้วยคีย์':'กำลังสลับ...');
+    fitText(msg,W/2,cy+chipH/2,W-20,15,true,'#ffd35a');
+  }
+  fitText('ลากที่ว่างเพื่อหมุนมุมกล้อง · Space = ลองเล่นเอง · N = สลับใหม่ · Esc = เมนู',W/2,cy+chipH+10,W-20,13,false,'#c8cfe8');
+  // ปุ่ม
+  const gap=8,bw=Math.min(160,(W-24-gap*2)/3),bx=(W-(bw*3+gap*2))/2,by=H-bh-10;
+  btn(bx,by,bw,bh,'สลับใหม่',demoScramble,{icon:'dice',bg:'#3b4a8f'});
+  btn(bx+bw+gap,by,bw,bh,'ลองเล่นเอง',()=>startGame(N),{bg:'#2fa866',border:'#7dffb5'});
+  btn(bx+(bw+gap)*2,by,bw,bh,'เมนู',toMenu,{bg:'#2d3452'});
 }
 
 function drawHelp(t){
@@ -643,12 +736,17 @@ window.addEventListener('keydown',function(e){
     else if(code==='ArrowRight'||code==='KeyD')selSize=Math.min(7,selSize+1);
     else if(code==='Space'||code==='Enter')startGame(selSize);
     else if(code==='KeyH')openHelp();
+    else if(code==='KeyP'&&!e.ctrlKey&&!e.metaKey)startDemo(selSize);
     else if(/^Digit[2-7]$/.test(code))selSize=parseInt(code.slice(5),10);
   }else if(state==='play'){
     if(code==='Space')scramble();
     else if(code==='Escape')toMenu();
     else if(code==='KeyH')openHelp();
     else faceTurn(code,e.shiftKey);
+  }else if(state==='demo'){
+    if(code==='Space'||code==='Enter')startGame(N);
+    else if(code==='Escape')toMenu();
+    else if(code==='KeyN')demoScramble();
   }else if(state==='solved'||state==='over'){
     if(code==='Space'||code==='Enter')startGame(N);
     else if(code==='KeyN'&&state==='solved'&&N<7)startGame(N+1);
@@ -663,9 +761,9 @@ cv.addEventListener('pointerdown',function(e){
   const q=lp(e),x=q[0],y=q[1];mx=x;my=y;
   for(let i=buttons.length-1;i>=0;i--){const b=buttons[i];if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){b.action();e.preventDefault();return;}}
   if(helpOpen||installOpen){e.preventDefault();return;}
-  if(state!=='play'||ptr)return;
+  if((state!=='play'&&state!=='demo')||ptr)return;
   try{cv.setPointerCapture(e.pointerId);}catch(err){}
-  let face=null;if(!scrambling)face=pickFace(x,y);
+  let face=null;if(state==='play'&&!scrambling)face=pickFace(x,y);
   ptr={id:e.pointerId,x:x,y:y,lx:x,ly:y,mode:face?(face.moving?'none':'turn'):'cam',face:face};
   e.preventDefault();
 });
@@ -691,18 +789,24 @@ cv.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'){mx=-1
 
 // ---------- ลูปหลัก ----------
 function update(dt){
-  if(state==='play'&&!helpOpen){
+  if((state==='play'||state==='demo')&&!helpOpen){
     const sp=1.9*dt;
     if(keys.ArrowLeft||keys.KeyA)yaw-=sp;
     if(keys.ArrowRight||keys.KeyD)yaw+=sp;
     if(keys.ArrowUp||keys.KeyW)pitch-=sp;
     if(keys.ArrowDown||keys.KeyS)pitch+=sp;
     pitch=Math.max(-1.45,Math.min(1.45,pitch));
+    if(state==='demo'&&!ptr)yaw+=dt*0.3;
   }else if(state==='solved'){yaw+=dt*0.6;}
+  if(state==='demo'){
+    if(demoT>0)demoT-=dt;
+    if(demoPhase==='ready'&&demoT<=0)demoSolve();
+    else if(demoPhase==='done'&&demoT<=0)demoScramble();
+  }
   if(state!=='menu'){
     if(!anim)startNext();
     if(anim){
-      let dur=anim.dur;if(!anim.scr&&queue.length>0)dur*=0.6;
+      let dur=anim.dur;if(!anim.scr&&!anim.demo&&queue.length>0)dur*=0.6;
       anim.t+=dt/dur;
       if(anim.t>=1)finishAnim();
     }
@@ -714,6 +818,7 @@ function draw(t){
   ctx.fillStyle='#1b1f2e';ctx.fillRect(0,0,W,H);
   buttons=[];
   if(state==='menu')drawMenu(t);
+  else if(state==='demo')drawDemo(t);
   else{
     drawPlay(t);
     if(state==='solved'&&lastRes)drawSolved(t);
