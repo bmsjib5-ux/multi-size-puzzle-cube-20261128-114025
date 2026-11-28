@@ -85,11 +85,103 @@ function finishAnim(){
 let state='menu',selSize=3,scrambling=false,scrambled=false,running=false,startT=0,elapsed=0,moves=0,lastRes=null;
 let yaw=-0.6,pitch=0.5;
 
+// ---------- คู่มือ / สูตร / ทริก ----------
+let helpOpen=false,helpPage=0,helpPauseAt=0;
+const HELP=[
+  {title:'วิธีเล่น',icon:'mascot',lines:[
+    ['h','เป้าหมาย'],
+    ['t','ทำให้ทุกหน้าของลูกบาศก์เป็นสีเดียวกันให้เร็วที่สุด'],
+    ['h','การควบคุม'],
+    ['t','ลากบนสติกเกอร์ = หมุนชั้นนั้นไปตามทิศที่ลาก'],
+    ['t','ลากพื้นที่ว่าง / ลูกศร / WASD = หมุนมุมกล้อง'],
+    ['t','คีย์ U J R L F B = หมุนหน้า บน ล่าง ขวา ซ้าย หน้า หลัง'],
+    ['t','กด Shift ค้างไว้ร่วมกับคีย์ = หมุนทวนเข็ม (หมุนกลับ)'],
+    ['t','Space = สลับใหม่ · Esc = กลับเมนู · H = เปิด/ปิดคู่มือ'],
+    ['h','การจับเวลาและคะแนน'],
+    ['t','เวลาเริ่มนับเมื่อคุณหมุนครั้งแรกหลังสลับเสร็จ'],
+    ['t','ยิ่งขนาดใหญ่และยิ่งแก้เร็ว ยิ่งได้คะแนนมาก']
+  ]},
+  {title:'อ่านสูตร (สัญลักษณ์)',icon:'dice',lines:[
+    ['t','แต่ละตัวอักษร = หมุนหน้านั้น 90° ตามเข็ม (มองตรงไปที่หน้านั้น)'],
+    ['f','U = บน (คีย์ U)      D = ล่าง (คีย์ J)'],
+    ['f','R = ขวา (คีย์ R)      L = ซ้าย (คีย์ L)'],
+    ['f','F = หน้า (คีย์ F)      B = หลัง (คีย์ B)'],
+    ['t','มีขีด \' เช่น R\' = หมุนทวนเข็ม → กด Shift+R'],
+    ['t','มีเลข 2 เช่น U2 = หมุนหน้านั้น 2 ครั้ง (180°)'],
+    ['t','ทิศของคีย์ยึดตามมุมกล้องเริ่มต้น ไม่เปลี่ยนตามการหมุนกล้อง'],
+    ['h','ตัวอย่าง'],
+    ['f','R U R\' U\'   =   R → U → Shift+R → Shift+U'],
+    ['t','ท่านี้คือท่าพื้นฐานยอดนิยม ทำซ้ำ 6 รอบจะกลับมาที่เดิม']
+  ]},
+  {title:'สูตรแก้ 3×3 ชั้นต่อชั้น (1/2)',icon:'trophy',lines:[
+    ['t','เลือกสีหนึ่งเป็นชั้นแรกไว้ด้านล่าง (D) แล้วชั้นสุดท้ายอยู่ด้านบน (U)'],
+    ['h','1. กากบาทชั้นล่าง'],
+    ['t','นำขอบ 4 ชิ้นมาล้อมศูนย์กลาง ให้สีข้างตรงกับศูนย์กลางแต่ละด้าน'],
+    ['h','2. มุมชั้นล่าง'],
+    ['t','วางมุมไว้ชั้นบนเหนือช่องหน้า-ขวา แล้วทำซ้ำจนมุมเข้าที่'],
+    ['f','R U R\' U\'    (ทำซ้ำ 1–5 ครั้ง)'],
+    ['h','3. ชั้นกลาง (ขอบอยู่ชั้นบน หน้า F)'],
+    ['t','ขอบต้องไปช่องขวา:'],
+    ['f','U R U\' R\' U\' F\' U F'],
+    ['t','ขอบต้องไปช่องซ้าย:'],
+    ['f','U\' L\' U L U F U\' F\'']
+  ]},
+  {title:'สูตรแก้ 3×3 ชั้นต่อชั้น (2/2)',icon:'trophy',lines:[
+    ['h','4. กากบาทชั้นบน'],
+    ['f','F R U R\' U\' F\'    (ทำ 1–3 ครั้ง)'],
+    ['h','5. เรียงขอบชั้นบนให้ตรงสีข้าง'],
+    ['f','R U R\' U R U2 R\' U'],
+    ['h','6. ย้ายมุมชั้นบนเข้าตำแหน่ง'],
+    ['f','U R U\' L\' U R\' U\' L'],
+    ['h','7. หมุนมุมให้สีชั้นบนหันขึ้น (ทีละมุมที่หน้า-ขวา-บน)'],
+    ['f','R\' D\' R D    (ทำซ้ำ 2 หรือ 4 ครั้ง แล้วหมุน U)'],
+    ['t','ระหว่างขั้น 7 ชั้นล่างจะดูเละ อย่าตกใจ! ทำต่อจนครบทุกมุม'],
+    ['t','ช่องเป้าหมายอยู่ด้านหลัง? หมุน U นำชิ้นมาไว้ด้านหน้าก่อน หรือใช้การลาก']
+  ]},
+  {title:'2×2 และ 4×4 ขึ้นไป',icon:'mascot',lines:[
+    ['h','2×2 (ง่ายมาก)'],
+    ['t','มีแต่ชิ้นมุม: ทำชั้นล่างด้วย R U R\' U\' ได้เลย'],
+    ['t','จากนั้นใช้ขั้นที่ 6 และ 7 ของสูตร 3×3 ก็จบ'],
+    ['h','4×4 – 7×7 (วิธีลดรูป)'],
+    ['t','1. ทำศูนย์กลางแต่ละหน้าให้เป็นสีเดียว (ลากชั้นในเพื่อหมุน)'],
+    ['t','2. จับคู่ขอบสีเดียวกันให้เป็นแถวยาวเหมือนชิ้นเดียว'],
+    ['t','3. แล้วแก้ต่อเหมือน 3×3 ด้วยสูตรเดิมทั้งหมด'],
+    ['h','พาริตี้ (Parity)'],
+    ['t','ลูกขนาดคู่อาจเหลือขอบกลับด้าน 1 ชิ้น หรือสลับกัน 2 ชิ้น'],
+    ['t','ทริก: แยกขอบคู่นั้นออกด้วยการหมุนชั้นใน แล้วจับคู่ใหม่']
+  ]},
+  {title:'ทริกทำเวลาและคะแนน',icon:'watch',lines:[
+    ['t','• เวลายังไม่เดินจนกว่าจะหมุนครั้งแรก — วางแผนก่อนได้ฟรี!'],
+    ['t','• หมุนกล้องดูรอบลูกได้ ไม่นับครั้งและไม่เริ่มจับเวลา'],
+    ['t','• กดคีย์ติดกันได้ ระบบเข้าคิวและหมุนเร็วขึ้นอัตโนมัติ'],
+    ['t','• ใช้ Shift แทนการหมุน 3 ครั้ง ประหยัดจำนวนครั้ง'],
+    ['t','• สีตรงข้ามกันเสมอ: ขาว↔เหลือง แดง↔ส้ม เขียว↔น้ำเงิน'],
+    ['t','• คะแนนพื้นฐาน = ขนาด² × 100 และได้โบนัสเพิ่มถ้าแก้เร็ว'],
+    ['t','• เปิดคู่มือนี้ระหว่างเล่น เวลาจะหยุดชั่วคราว'],
+    ['t','• กด Space สลับใหม่ได้ทุกเมื่อ (เวลาจะเริ่มนับใหม่)'],
+    ['t','• ฝึก 2×2 ให้คล่องก่อน แล้วค่อยขยับขนาดขึ้น']
+  ]}
+];
+const TIPS=['เวลาเริ่มเดินเมื่อหมุนครั้งแรก ดูลูกให้ทั่วก่อนได้','สูตรพื้นฐาน R U R\' U\' ใช้ได้แทบทุกขั้น','Shift + คีย์ = หมุนกลับ ประหยัดจำนวนครั้ง','สีตรงข้าม: ขาว↔เหลือง แดง↔ส้ม เขียว↔น้ำเงิน','ลูก 4×4 ขึ้นไป: ทำศูนย์กลาง → จับคู่ขอบ → แก้แบบ 3×3','กด H เพื่อเปิดสูตรได้ทุกเมื่อ (เวลาหยุดชั่วคราว)'];
+function openHelp(){
+  if(helpOpen)return;
+  helpOpen=true;ptr=null;
+  helpPauseAt=(state==='play'&&running)?performance.now():0;
+}
+function closeHelp(){
+  if(!helpOpen)return;
+  helpOpen=false;
+  if(helpPauseAt&&running)startT+=performance.now()-helpPauseAt;
+  helpPauseAt=0;
+}
+function helpNav(d){helpPage=Math.max(0,Math.min(HELP.length-1,helpPage+d));}
+
 function startGame(n){
+  helpOpen=false;helpPauseAt=0;
   build(n);selSize=n;state='play';yaw=-0.6;pitch=0.5;confetti=[];lastRes=null;
   scramble();
 }
-function toMenu(){state='menu';queue=[];anim=null;running=false;scrambling=false;selSize=N;}
+function toMenu(){closeHelp();state='menu';queue=[];anim=null;running=false;scrambling=false;selSize=N;}
 function scramble(){
   if(state!=='play')return;
   queue=[];scrambling=true;scrambled=false;running=false;elapsed=0;moves=0;
@@ -112,6 +204,7 @@ function onTurnDone(A){
   if(A.user&&scrambled&&running&&state==='play'&&isSolved())win();
 }
 function win(){
+  closeHelp();
   elapsed=(performance.now()-startT)/1000;running=false;state='solved';queue=[];
   const base=N*N*100,par=N*N*N*4;
   const score=base+Math.max(0,Math.round(base*2*(1-elapsed/(par*3))));
@@ -123,6 +216,7 @@ function win(){
 }
 function giveUp(){
   if(state!=='play')return;
+  closeHelp();
   if(running)elapsed=(performance.now()-startT)/1000;
   running=false;queue=[];state='over';lastRes={t:elapsed,moves:moves};
 }
@@ -278,12 +372,16 @@ function drawMenu(t){
   }
   y+=Math.ceil(6/cols)*(bh+gap)+6*s;
   fitText('ระดับ: '+LEVEL[selSize]+'  ·  สถิติดีที่สุด '+(bests[selSize]?fmt(bests[selSize]):'ยังไม่มี'),W/2,y+8*s,W-24,15*s,false,'#ffd35a');y+=26*s;
-  const sw=Math.min(300,W-60),sh=52*s;
-  btn((W-sw)/2,y,sw,sh,'เริ่มเล่น (Space)',()=>startGame(selSize),{bg:'#2fa866',border:'#7dffb5',fs:22*s});
+  const rowW=Math.min(430,W-30),sh=52*s,g2=10;
+  const sw=rowW*0.58,hw=rowW-sw-g2,sx=(W-rowW)/2;
+  btn(sx,y,sw,sh,'เริ่มเล่น (Space)',()=>startGame(selSize),{bg:'#2fa866',border:'#7dffb5',fs:22*s});
+  btn(sx+sw+g2,y,hw,sh,'วิธีเล่น/สูตร (H)',openHelp,{icon:'trophy',bg:'#4a5bd8',border:'#9fb3ff',fs:17*s});
   y+=sh+22*s;
   const lines=['ลากบนลูกบาศก์เพื่อหมุนชั้น · ลากพื้นที่ว่างเพื่อหมุนมุมกล้อง','ลูกศร / WASD หมุนกล้อง · Space สลับลูกบาศก์','คีย์ U J L R F B หมุนแต่ละหน้า (กด Shift เพื่อหมุนกลับ)','ทำทุกหน้าให้เป็นสีเดียวกันให้เร็วที่สุด ยิ่งใหญ่ยิ่งได้คะแนนมาก!'];
   for(const l of lines){fitText(l,W/2,y,W-20,14.5*s,false,'#c8cfe8');y+=22*s;}
-  y+=6*s;
+  const tip=TIPS[Math.floor(t/5)%TIPS.length];
+  fitText('ทริก: '+tip,W/2,y+2*s,W-20,14.5*s,true,'#ffd35a');y+=26*s;
+  y+=4*s;
   fitText('คะแนนสะสม: '+totalScore,W/2,Math.min(y,H-14),W-20,17*s,true,'#7dffb5');
 }
 
@@ -299,20 +397,64 @@ function drawPlay(t){
   const ic=hudH*0.66;drawImg('watch',10,(hudH-ic)/2,ic,ic);
   const tx=10+ic+10;
   ctx.textAlign='left';ctx.textBaseline='middle';
-  ctx.fillStyle=running?'#ffffff':'#b9c2e0';ctx.font=font(hudH*0.36,true);ctx.fillText(fmt(elapsed),tx,hudH*0.36);
+  ctx.fillStyle=running&&!helpOpen?'#ffffff':'#b9c2e0';ctx.font=font(hudH*0.36,true);ctx.fillText(fmt(elapsed),tx,hudH*0.36);
   const b=bests[N];
   const line='หมุน '+moves+' ครั้ง · '+N+'×'+N+' ('+LEVEL[N]+') · สถิติ '+(b?fmt(b):'—')+' · คะแนน '+totalScore;
-  fitText(line,tx,hudH*0.74,(narrow?W:W-340)-tx-8,hudH*0.21,false,'#c8d0ee','left');
+  fitText(line,tx,hudH*0.74,(narrow?W:W-430)-tx-8,hudH*0.21,false,'#c8d0ee','left');
   if(state==='play'){
     let bw,bh,x,y,gap=8;
-    if(narrow){bh=46;bw=Math.min(130,(W-24-gap*2)/3);x=(W-(bw*3+gap*2))/2;y=H-botH+(botH-bh)/2-2;}
-    else{bh=hudH*0.62;bw=104;x=W-12-bw*3-gap*2;y=(hudH-bh)/2;}
+    if(narrow){bh=46;bw=Math.min(120,(W-24-gap*3)/4);x=(W-(bw*4+gap*3))/2;y=H-botH+(botH-bh)/2-2;}
+    else{bh=hudH*0.62;bw=96;x=W-12-bw*4-gap*3;y=(hudH-bh)/2;}
     btn(x,y,bw,bh,'สลับ',()=>scramble(),{icon:'dice',bg:'#3b4a8f'});
-    btn(x+bw+gap,y,bw,bh,'ยอมแพ้',giveUp,{bg:'#7a2f3f'});
-    btn(x+(bw+gap)*2,y,bw,bh,'เมนู',toMenu,{bg:'#2d3452'});
-    const msg=scrambling?'กำลังสลับลูกบาศก์...':(!scrambled?'กดปุ่ม "สลับ" เพื่อเริ่มท้าทาย':(!running?'พร้อมแล้ว! หมุนชั้นใดก็ได้เพื่อเริ่มจับเวลา':'ลากบนลูกบาศก์ = หมุนชั้น · ลากที่ว่าง = หมุนมุมกล้อง'));
+    btn(x+bw+gap,y,bw,bh,'สูตร',openHelp,{icon:'trophy',bg:'#4a5bd8'});
+    btn(x+(bw+gap)*2,y,bw,bh,'ยอมแพ้',giveUp,{bg:'#7a2f3f'});
+    btn(x+(bw+gap)*3,y,bw,bh,'เมนู',toMenu,{bg:'#2d3452'});
+    const msg=scrambling?'กำลังสลับลูกบาศก์...':(!scrambled?'กดปุ่ม "สลับ" เพื่อเริ่มท้าทาย':(!running?'พร้อมแล้ว! หมุนชั้นใดก็ได้เพื่อเริ่มจับเวลา (ทริก: ดูลูกให้ทั่วก่อน เวลายังไม่เดิน)':'ลากบนลูกบาศก์ = หมุนชั้น · ลากที่ว่าง = หมุนมุมกล้อง · H = สูตร'));
     fitText(msg,W/2,narrow?H-botH-12:H-20,W-20,15,false,scrambled&&!running?'#ffd35a':'#e0e6ff');
   }
+}
+
+function drawHelp(t){
+  ctx.fillStyle='rgba(12,14,24,0.72)';ctx.fillRect(0,0,W,H);
+  const pw=Math.min(W-20,580),ph=Math.min(H-20,620),px=(W-pw)/2,py=(H-ph)/2;
+  panel(px,py,pw,ph,'#9fb3ff');
+  const pg=HELP[helpPage];
+  const ic=Math.max(36,Math.min(64,ph*0.11));
+  drawImg(pg.icon,px+14,py+12+Math.sin(t*2.5)*3,ic,ic);
+  const hx=px+14+ic+12;
+  fitText(pg.title,hx,py+12+ic*0.4,px+pw-hx-16,24,true,'#ffd35a','left');
+  fitText('หน้า '+(helpPage+1)+' / '+HELP.length+((state==='play'&&running)?'  ·  เวลาหยุดชั่วคราว':''),hx,py+12+ic*0.85,px+pw-hx-16,13,false,'#9fb3ff','left');
+  // จุดบอกหน้า
+  const dotY=py+12+ic+12;
+  for(let i=0;i<HELP.length;i++){
+    const dx=W/2+(i-(HELP.length-1)/2)*16;
+    ctx.beginPath();ctx.arc(dx,dotY,i===helpPage?5:3.5,0,Math.PI*2);
+    ctx.fillStyle=i===helpPage?'#ffd35a':'rgba(255,255,255,0.3)';ctx.fill();
+  }
+  const bh=44,gap=8;
+  const top=dotY+12,bottom=py+ph-bh-24;
+  const L=pg.lines.length;
+  const lh=Math.max(14,Math.min(36,(bottom-top)/L));
+  let y=top+lh/2;
+  const lx=px+20,lw=pw-40;
+  for(const ln of pg.lines){
+    const k=ln[0],tx=ln[1];
+    if(k==='h'){
+      fitText(tx,lx,y,lw,Math.min(19,lh*0.7),true,'#ffd35a','left');
+    }else if(k==='f'){
+      const bhh=lh*0.84;
+      rr(lx,y-bhh/2,lw,bhh,8);ctx.fillStyle='#141a2e';ctx.fill();
+      ctx.lineWidth=1.5;ctx.strokeStyle='#4a5bd8';ctx.stroke();
+      fitText(tx,lx+12,y+1,lw-24,Math.min(18,lh*0.6),true,'#7dffb5','left');
+    }else{
+      fitText(tx,lx,y,lw,Math.min(16,lh*0.58),false,'#e6ebff','left');
+    }
+    y+=lh;
+  }
+  const bw=(pw-30-gap*2)/3,by=py+ph-bh-14;
+  btn(px+15,by,bw,bh,'◀ ก่อนหน้า',()=>helpNav(-1),{bg:helpPage>0?'#3b4a8f':'#2a2f45',fg:helpPage>0?'#fff':'#7a819c'});
+  btn(px+15+bw+gap,by,bw,bh,'ปิด (Esc)',closeHelp,{bg:'#7a2f3f'});
+  btn(px+15+(bw+gap)*2,by,bw,bh,'ถัดไป ▶',()=>helpNav(1),{bg:helpPage<HELP.length-1?'#3b4a8f':'#2a2f45',fg:helpPage<HELP.length-1?'#fff':'#7a819c'});
 }
 
 function drawSolved(t){
@@ -342,7 +484,7 @@ function drawOver(t){
   ctx.save();ctx.globalAlpha=0.85;drawImg('mascot',W/2-ms/2,py+14+Math.sin(t*2)*4,ms,ms);ctx.restore();
   let y=py+24+ms+14;
   fitText('จบเกม – ยอมแพ้แล้ว',W/2,y,pw-30,28,true,'#ff8a9a');y+=34;
-  fitText('ไม่เป็นไร ลองใหม่อีกครั้งนะ!',W/2,y,pw-30,17,false,'#e6ebff');y+=28;
+  fitText('ไม่เป็นไร ลองใหม่อีกครั้งนะ! (ดูสูตรได้ที่เมนู)',W/2,y,pw-30,17,false,'#e6ebff');y+=28;
   fitText('เวลา '+fmt(lastRes.t)+' · หมุน '+lastRes.moves+' ครั้ง',W/2,y,pw-30,16,false,'#c8cfe8');
   const bh=46,gap=10,bw=(pw-30-gap)/2,by=py+ph-bh-16;
   btn(px+15,by,bw,bh,'เริ่มใหม่',()=>startGame(N),{bg:'#2fa866'});
@@ -356,14 +498,22 @@ window.addEventListener('keydown',function(e){
   const code=e.code;keys[code]=true;
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].indexOf(code)>=0)e.preventDefault();
   if(e.repeat)return;
+  if(helpOpen){
+    if(code==='Escape'||code==='KeyH'||code==='Enter'||code==='Space')closeHelp();
+    else if(code==='ArrowLeft'||code==='KeyA')helpNav(-1);
+    else if(code==='ArrowRight'||code==='KeyD')helpNav(1);
+    return;
+  }
   if(state==='menu'){
     if(code==='ArrowLeft'||code==='KeyA')selSize=Math.max(2,selSize-1);
     else if(code==='ArrowRight'||code==='KeyD')selSize=Math.min(7,selSize+1);
     else if(code==='Space'||code==='Enter')startGame(selSize);
+    else if(code==='KeyH')openHelp();
     else if(/^Digit[2-7]$/.test(code))selSize=parseInt(code.slice(5),10);
   }else if(state==='play'){
     if(code==='Space')scramble();
     else if(code==='Escape')toMenu();
+    else if(code==='KeyH')openHelp();
     else faceTurn(code,e.shiftKey);
   }else if(state==='solved'||state==='over'){
     if(code==='Space'||code==='Enter')startGame(N);
@@ -377,6 +527,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',function(e){
   const x=e.clientX,y=e.clientY;mx=x;my=y;
   for(let i=buttons.length-1;i>=0;i--){const b=buttons[i];if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){b.action();e.preventDefault();return;}}
+  if(helpOpen){e.preventDefault();return;}
   if(state!=='play'||ptr)return;
   try{cv.setPointerCapture(e.pointerId);}catch(err){}
   let face=null;if(!scrambling)face=pickFace(x,y);
@@ -385,7 +536,7 @@ cv.addEventListener('pointerdown',function(e){
 });
 cv.addEventListener('pointermove',function(e){
   mx=e.clientX;my=e.clientY;
-  if(!ptr||ptr.id!==e.pointerId)return;
+  if(!ptr||ptr.id!==e.pointerId||helpOpen)return;
   const x=e.clientX,y=e.clientY;
   if(ptr.mode==='cam'){
     yaw+=(x-ptr.lx)*0.009;pitch+=(y-ptr.ly)*0.009;
@@ -403,7 +554,7 @@ cv.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'){mx=-1
 
 // ---------- ลูปหลัก ----------
 function update(dt){
-  if(state==='play'){
+  if(state==='play'&&!helpOpen){
     const sp=1.9*dt;
     if(keys.ArrowLeft||keys.KeyA)yaw-=sp;
     if(keys.ArrowRight||keys.KeyD)yaw+=sp;
@@ -419,7 +570,7 @@ function update(dt){
       if(anim.t>=1)finishAnim();
     }
   }
-  if(running)elapsed=(performance.now()-startT)/1000;
+  if(running&&!helpOpen)elapsed=(performance.now()-startT)/1000;
   updConfetti(dt);
 }
 function draw(t){
@@ -431,6 +582,7 @@ function draw(t){
     if(state==='solved'&&lastRes)drawSolved(t);
     else if(state==='over'&&lastRes)drawOver(t);
   }
+  if(helpOpen){buttons=[];drawHelp(t);}
   drawConfetti();
 }
 let last=performance.now();
